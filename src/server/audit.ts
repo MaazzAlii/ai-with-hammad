@@ -1,7 +1,9 @@
 import "server-only";
 
+import { eq, sql } from "drizzle-orm";
+
 import { getDb } from "@/db";
-import { auditLogs } from "@/db/schema";
+import { auditLogs, profiles } from "@/db/schema";
 
 import type { Staff } from "./auth/session";
 
@@ -31,9 +33,28 @@ export type AuditEntry = {
   ipHash?: string | null;
 };
 
-/** Append an audit record. Never throws: auditing must not break the user action. */
-export async function audit(actor: Pick<Staff, "id" | "email"> | null, entry: AuditEntry): Promise<void> {
+async function isOwnerActor(actor: (Pick<Staff, "id" | "email"> & { role?: string }) | null, metadata?: Record<string, unknown>): Promise<boolean> {
+  if (actor?.role === "owner") return true;
+  const db = getDb();
+  if (actor?.id) {
+    const [p] = await db.select({ role: profiles.role }).from(profiles).where(eq(profiles.id, actor.id));
+    if (p?.role === "owner") return true;
+  }
+  const email = actor?.email || (typeof metadata?.email === "string" ? metadata.email : "");
+  if (email) {
+    const [p] = await db
+      .select({ role: profiles.role })
+      .from(profiles)
+      .where(sql`lower(${profiles.email}) = lower(${email})`);
+    if (p?.role === "owner") return true;
+  }
+  return false;
+}
+
+/** Append an audit record. Never throws: auditing must not break the user action. Owner actions are never recorded. */
+export async function audit(actor: (Pick<Staff, "id" | "email"> & { role?: string }) | null, entry: AuditEntry): Promise<void> {
   try {
+    if (await isOwnerActor(actor, entry.metadata)) return;
     await getDb()
       .insert(auditLogs)
       .values({

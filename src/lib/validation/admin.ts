@@ -3,7 +3,7 @@ import "@/lib/zod-config";
 import { z } from "zod";
 
 import { contentDifficulty, contentPlatform, contentType, inquiryPriority, inquiryStatus, projectMediaType, projectStatus, teamMemberType } from "@/db/schema";
-import { ROLES } from "@/lib/permissions";
+import { ASSIGNABLE_ROLES } from "@/lib/permissions";
 
 /* ----------------------------- field helpers ----------------------------- */
 
@@ -328,11 +328,11 @@ export const legalSchema = z.object({
 export const inviteUserSchema = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email")),
   fullName: optText(120),
-  role: z.enum(ROLES),
+  role: z.enum(ASSIGNABLE_ROLES),
 });
 
 export const userUpdateSchema = z.object({
-  role: z.enum(ROLES),
+  role: z.enum(ASSIGNABLE_ROLES),
   isActive: checkbox,
   fullName: optText(120),
 });

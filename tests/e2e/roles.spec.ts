@@ -76,13 +76,11 @@ test.describe("role restrictions (server-enforced)", () => {
     await manager.close();
   });
 
-  test("admin cannot modify the owner account", async ({ browser }) => {
+  test("admin cannot see or modify the owner account", async ({ browser }) => {
     const ctx = await newContext(browser, "admin");
     const page = await ctx.newPage();
     await page.goto("/admin/users");
-    const owner = page.locator("li", { hasText: "owner@e2e.test" });
-    await owner.locator("summary").click();
-    await expect(owner.getByLabel("Role")).toHaveCount(0);
+    await expect(page.locator("li", { hasText: "owner@e2e.test" })).toHaveCount(0);
     const editor = page.locator("li", { hasText: "editor@e2e.test" });
     await editor.locator("summary").click();
     await expect(editor.getByLabel("Role").locator("option[value=owner]")).toHaveCount(0);

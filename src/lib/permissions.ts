@@ -50,6 +50,10 @@ export type Permission = (typeof PERMISSIONS)[number];
 export const ROLES = ["owner", "admin", "manager", "editor", "viewer"] as const;
 export type Role = (typeof ROLES)[number];
 
+/** Roles assignable through Admin → Users. Only a single owner can exist. */
+export const ASSIGNABLE_ROLES = ["admin", "manager", "editor", "viewer"] as const;
+export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
+
 export const ROLE_RANK: Record<Role, number> = { owner: 50, admin: 40, manager: 30, editor: 20, viewer: 10 };
 
 const MANAGER: Permission[] = [
@@ -114,10 +118,9 @@ export function isRole(value: unknown): value is Role {
 
 /**
  * Can `actor` assign `targetRole` to / modify a user currently holding `currentRole`?
- * Owners can do anything; admins cannot touch owners or grant owner.
+ * Only a single owner may exist: nobody can touch an existing owner or grant the owner role.
  */
 export function canManageRole(actor: Role, currentRole: Role, targetRole: Role): boolean {
-  if (actor === "owner") return true;
-  if (actor !== "admin") return false;
+  if (actor !== "owner" && actor !== "admin") return false;
   return currentRole !== "owner" && targetRole !== "owner";
 }

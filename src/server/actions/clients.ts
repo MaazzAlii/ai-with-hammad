@@ -6,12 +6,12 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { clients, profiles } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
-import { publicEnv } from "@/lib/env";
 import { formDataToObject } from "@/lib/form-data";
 import { createSupabaseAdminClient, isSupabaseAdminConfigured } from "@/lib/supabase/admin";
 import { clientSchema, inviteClientUserSchema } from "@/lib/validation/portal";
 
 import { audit } from "../audit";
+import { createInvitedAuthUser } from "../auth/onboarding";
 import { authorize } from "../auth/session";
 import { assertId, runAction } from "../run-action";
 
@@ -48,15 +48,17 @@ export async function inviteClientUser(clientId: string, _prev: unknown, fd: For
     if (!c) return fail("Client not found.");
     const [existing] = await db.select({ id: profiles.id }).from(profiles).where(eq(profiles.email, input.email));
     if (existing) return fail("An account with this email already exists.");
-    const { data, error } = await createSupabaseAdminClient().auth.admin.inviteUserByEmail(input.email, {
-      data: { full_name: input.fullName },
-      redirectTo: `${publicEnv.siteUrl}/auth/set-password`,
+    const invited = await createInvitedAuthUser({
+      email: input.email,
+      fullName: input.fullName,
+      roleLabel: "client",
+      kind: "client",
     });
-    if (error || !data.user) return fail(`Invite failed: ${error?.message ?? "unknown error"}`);
+    if (!invited.ok) return fail(`Invite failed: ${invited.error}`);
     // Portal accounts are kind=client: they never receive staff permissions.
-    await db.update(profiles).set({ kind: "client", clientId, isActive: true, fullName: input.fullName, role: "viewer" }).where(eq(profiles.id, data.user.id));
+    await db.update(profiles).set({ kind: "client", clientId, isActive: true, fullName: input.fullName, role: "viewer" }).where(eq(profiles.id, invited.userId));
     await audit(staff, { action: "client.user_invite", entityType: "client", entityId: clientId, summary: `Invited ${input.email} to the portal (${c.companyName})` });
-    return ok({ id: data.user.id }, `Invitation sent to ${input.email}`);
+    return ok({ id: invited.userId }, invited.delivered ? `Invitation sent to ${input.email}` : `Client user created (${invited.deliveryError ?? "email skipped"})`);
   });
 }
 

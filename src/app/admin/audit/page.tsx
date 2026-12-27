@@ -20,13 +20,15 @@ export default async function AuditPage(props: PageProps<"/admin/audit">) {
   const action = typeof sp.action === "string" ? sp.action.slice(0, 60) : "";
   const actor = typeof sp.actor === "string" ? sp.actor.slice(0, 120) : "";
   const page = Math.max(1, Number(sp.page) || 1);
-  const conds: SQL[] = [];
+  const conds: SQL[] = [
+    sql`not exists (select 1 from profiles p where p.role = 'owner' and (p.id = ${auditLogs.actorId} or lower(p.email) = lower(${auditLogs.actorEmail})))`,
+  ];
   if (action) conds.push(ilike(auditLogs.action, `${action.replace(/[%_\\]/g, "")}%`));
   if (actor) conds.push(ilike(auditLogs.actorEmail, `%${actor.replace(/[%_\\]/g, "")}%`));
   const rows = await getDb()
     .select()
     .from(auditLogs)
-    .where(conds.length ? and(...conds) : sql`true`)
+    .where(and(...conds))
     .orderBy(desc(auditLogs.createdAt))
     .limit(PAGE + 1)
     .offset((page - 1) * PAGE);

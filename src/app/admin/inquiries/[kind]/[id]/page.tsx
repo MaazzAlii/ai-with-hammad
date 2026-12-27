@@ -18,7 +18,7 @@ export default async function InquiryPage(props: PageProps<"/admin/inquiries/[ki
   const { kind, id } = await props.params;
   const staff = await requirePagePermission("inquiries.read");
   if ((kind !== "contact" && kind !== "sponsorship") || !/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const [data, people] = await Promise.all([getInquiry(kind, id), assignableStaff()]);
+  const [data, people] = await Promise.all([getInquiry(kind, id), assignableStaff(staff.role === "owner")]);
   if (!data) notFound();
   const r = data.row;
   const canWrite = can(staff, "inquiries.write");

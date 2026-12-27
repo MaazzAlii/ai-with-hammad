@@ -18,7 +18,7 @@ export const useFieldId = (name: string) => {
   return scope === "f" ? `f-${name}` : `f${scope}-${name}`;
 };
 
-export type FormAction = (prev: ActionResult<{ id?: string; redirectTo?: string }> | null, fd: FormData) => Promise<ActionResult<{ id?: string; redirectTo?: string }>>;
+export type FormAction = (prev: ActionResult<{ id?: string; setupLink?: string; redirectTo?: string }> | null, fd: FormData) => Promise<ActionResult<{ id?: string; setupLink?: string; redirectTo?: string }>>;
 
 /**
  * Admin form shell: progressive-enhancement <form action>, server-side zod
@@ -32,6 +32,7 @@ export function AdminForm({
   footer,
   disabled = false,
   compact = false,
+  onSuccess,
 }: {
   action: FormAction;
   children: React.ReactNode;
@@ -41,6 +42,7 @@ export function AdminForm({
   disabled?: boolean;
   /** Secondary forms (several per page): inline save bar instead of a sticky one. */
   compact?: boolean;
+  onSuccess?: (data?: { id?: string; setupLink?: string; redirectTo?: string }) => void;
 }) {
   const router = useRouter();
   const [state, formAction, pending] = useActionState(action, null);
@@ -48,12 +50,13 @@ export function AdminForm({
     if (!state) return;
     if (state.ok) {
       toast.success(state.message ?? "Saved");
+      onSuccess?.(state.data);
       if (state.data?.redirectTo) router.push(state.data.redirectTo);
       else router.refresh();
     } else {
       toast.error(state.error);
     }
-  }, [state, router]);
+  }, [state, router, onSuccess]);
   const errors = state && !state.ok ? (state.fieldErrors ?? {}) : {};
   const formId = useId().replace(/[^a-zA-Z0-9]/g, "");
   return (

@@ -51,7 +51,7 @@ export async function recentActivity(limit = 8) {
   return getDb()
     .select({ id: auditLogs.id, action: auditLogs.action, summary: auditLogs.summary, actorEmail: auditLogs.actorEmail, createdAt: auditLogs.createdAt })
     .from(auditLogs)
-    .where(sql`${auditLogs.action} not like 'auth.%'`)
+    .where(sql`${auditLogs.action} not like 'auth.%' and not exists (select 1 from profiles p where p.role = 'owner' and (p.id = ${auditLogs.actorId} or lower(p.email) = lower(${auditLogs.actorEmail})))`)
     .orderBy(desc(auditLogs.createdAt))
     .limit(limit);
 }

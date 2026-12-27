@@ -24,8 +24,8 @@ export async function updateInquiry(kindRaw: string, id: string, _prev: unknown,
     const input = inquiryUpdateSchema.parse(formDataToObject(fd));
     const db = getDb();
     if (input.assignedTo) {
-      const [p] = await db.select({ active: profiles.isActive }).from(profiles).where(eq(profiles.id, input.assignedTo));
-      if (!p?.active) return fail("Choose an active staff member.");
+      const [p] = await db.select({ active: profiles.isActive, kind: profiles.kind, role: profiles.role }).from(profiles).where(eq(profiles.id, input.assignedTo));
+      if (!p?.active || p.kind !== "staff" || (p.role === "owner" && staff.role !== "owner")) return fail("Choose an active staff member.");
     }
     const t = kind === "contact" ? contactInquiries : sponsorshipInquiries;
     const [current] = await db.select({ status: t.status, contactedAt: t.contactedAt }).from(t).where(eq(t.id, id));

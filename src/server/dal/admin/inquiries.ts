@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, ilike, or, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, ne, or, type SQL } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { contactInquiries, inquiryNotes, profiles, sponsorshipInquiries, sponsorshipPackages, type InquiryStatus } from "@/db/schema";
@@ -84,10 +84,10 @@ async function notesFor(where: SQL) {
     .orderBy(asc(inquiryNotes.createdAt));
 }
 
-export async function assignableStaff() {
+export async function assignableStaff(includeOwner = false) {
   return getDb()
     .select({ id: profiles.id, email: profiles.email, fullName: profiles.fullName })
     .from(profiles)
-    .where(eq(profiles.isActive, true))
+    .where(includeOwner ? and(eq(profiles.kind, "staff"), eq(profiles.isActive, true)) : and(eq(profiles.kind, "staff"), eq(profiles.isActive, true), ne(profiles.role, "owner")))
     .orderBy(asc(profiles.email));
 }

@@ -10,10 +10,12 @@ import { profiles } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { publicEnv } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
+import { isSupabaseAdminConfigured } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/url-safety";
 
 import { audit } from "../audit";
+import { hasResendConfigured, sendUserSetupEmail } from "../auth/onboarding";
 import { CAPTCHA_ERROR, verifyCaptcha } from "../captcha";
 import { clientIp, requestMeta } from "../request-meta";
 
@@ -81,10 +83,25 @@ export async function requestPasswordReset(_prev: ActionResult | null, formData:
   if (!(await verifyCaptcha(Object.fromEntries(formData), await clientIp()))) return fail(CAPTCHA_ERROR, { captchaAnswer: [CAPTCHA_ERROR] });
   const meta = await requestMeta();
   if (await rateLimit(`reset:ip:${meta.ipHash}`, 5, 900)) {
-    const supabase = await createSupabaseServerClient();
-    await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-      redirectTo: `${publicEnv.siteUrl}/auth/confirm?next=/auth/set-password`,
-    });
+    if (hasResendConfigured() && isSupabaseAdminConfigured()) {
+      const [profile] = await getDb()
+        .select({ id: profiles.id, email: profiles.email, fullName: profiles.fullName, kind: profiles.kind, isActive: profiles.isActive })
+        .from(profiles)
+        .where(eq(profiles.email, parsed.data.email));
+      if (profile?.isActive) {
+        await sendUserSetupEmail({
+          userId: profile.id,
+          email: profile.email,
+          fullName: profile.fullName,
+          kind: profile.kind,
+        });
+      }
+    } else {
+      const supabase = await createSupabaseServerClient();
+      await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+        redirectTo: `${publicEnv.siteUrl}/auth/confirm?next=/auth/set-password`,
+      });
+    }
   }
   return ok(undefined, "If an account exists for that email, a reset link is on its way.");
 }
@@ -104,7 +121,9 @@ export async function setPassword(_prev: ActionResult | null, formData: FormData
   if (!userData.user) return fail("Your link has expired. Request a new one.");
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
   if (error) return fail(error.message.includes("different") ? "Choose a password different from your current one." : "Could not update your password.");
+  const db = getDb();
+  await db.update(profiles).set({ lastSignInAt: new Date() }).where(eq(profiles.id, userData.user.id));
   await audit({ id: userData.user.id, email: userData.user.email ?? "" }, { action: "auth.password_set", entityType: "auth", summary: "Password set" });
-  const [p] = await getDb().select({ kind: profiles.kind }).from(profiles).where(eq(profiles.id, userData.user.id));
+  const [p] = await db.select({ kind: profiles.kind }).from(profiles).where(eq(profiles.id, userData.user.id));
   redirect(p?.kind === "client" ? "/portal" : "/admin");
 }
